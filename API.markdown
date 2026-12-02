@@ -294,13 +294,16 @@ normalized_sound = sound.apply_gain(-sound.max_dBFS)
 
 ### AudioSegment(…).duration_seconds
 
-Returns the duration of the `AudioSegment` in seconds (`len(sound)` returns milliseconds). This is provided for convenience; it calls `len()` internally.
+Returns the duration in seconds, calculated from the number of frames and the frame rate.
+`len(sound)` rounds the duration to the nearest millisecond. For example, three frames
+at 8 kHz last 0.375 milliseconds:
 
 ```python
 from pydub import AudioSegment
-sound = AudioSegment.from_file("sound1.wav")
+sound = AudioSegment.silent(duration=0.375, frame_rate=8000)
 
-assert sound.duration_seconds == (len(sound) / 1000.0)
+assert sound.duration_seconds == 3 / 8000.0
+assert len(sound) == 0
 ```
 
 ### AudioSegment(…).raw_data
