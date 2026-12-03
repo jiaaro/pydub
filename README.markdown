@@ -230,6 +230,13 @@ apt-get install libav-tools libavcodec-extra
 apt-get install ffmpeg libavcodec-extra
 ```
 
+Linux (using zypper):
+
+```bash
+# ffmpeg
+zypper install ffmpeg
+```
+
 Windows:
 
 1. Download and extract libav from [Windows binaries provided here](http://builds.libav.org/windows/).
