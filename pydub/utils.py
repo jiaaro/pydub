@@ -252,6 +252,17 @@ def get_extra_info(stderr):
     return extra_info
 
 
+def _prober_input(prober, filepath):
+    """
+    Arguments that name the input file for the prober. ffprobe gets it as
+    `-i <path>`, so a file name starting with "-" is not read as an option.
+    avprobe keeps the old positional form.
+    """
+    if prober == 'avprobe':
+        return [filepath]
+    return ["-i", filepath]
+
+
 def mediainfo_json(filepath, read_ahead_limit=-1):
     """Return json dictionary with media info(codec, duration, size, bitrate...) from filepath
     """
@@ -262,7 +273,7 @@ def mediainfo_json(filepath, read_ahead_limit=-1):
         "-show_streams",
     ]
     try:
-        command_args += [fsdecode(filepath)]
+        command_args += _prober_input(prober, fsdecode(filepath))
         stdin_parameter = None
         stdin_data = None
     except TypeError:
@@ -337,8 +348,7 @@ def mediainfo(filepath):
         "-v", "quiet",
         "-show_format",
         "-show_streams",
-        filepath
-    ]
+    ] + _prober_input(prober, filepath)
 
     command = [prober, '-of', 'old'] + command_args
     res = Popen(command, stdout=PIPE)
