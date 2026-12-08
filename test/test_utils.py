@@ -1,11 +1,15 @@
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
 from pydub import audio_segment
 from pydub import utils
+
+data_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 
 
 def environment_without_path():
@@ -78,6 +82,58 @@ class SupportedCodecsTests(unittest.TestCase):
             with mock.patch.object(utils, "get_supported_codecs", uncached):
                 self.assertEqual(utils.get_supported_decoders(), set())
                 self.assertEqual(utils.get_supported_encoders(), set())
+
+
+class LeadingDashFileNameTests(unittest.TestCase):
+    """ffprobe used to read a relative file name like "-test1.wav" as an
+    option."""
+
+    def setUp(self):
+        self.directory = tempfile.mkdtemp()
+        shutil.copy(os.path.join(data_dir, "test1.wav"),
+                    os.path.join(self.directory, "-test1.wav"))
+        self.cwd = os.getcwd()
+        os.chdir(self.directory)
+
+    def tearDown(self):
+        os.chdir(self.cwd)
+        shutil.rmtree(self.directory)
+
+    def test_mediainfo_json(self):
+        info = utils.mediainfo_json("-test1.wav")
+        self.assertIsNotNone(info)
+        self.assertEqual(info["format"]["format_name"], "wav")
+        self.assertEqual(info["streams"][0]["codec_type"], "audio")
+
+    def test_mediainfo(self):
+        info = utils.mediainfo("-test1.wav")
+        self.assertEqual(info.get("format_name"), "wav")
+
+    def test_prober_commands(self):
+        commands = []
+
+        class Result(object):
+            returncode = 0
+
+            def communicate(self, input=None):
+                return b"{}", b""
+
+        def fake_popen(command, **kwargs):
+            commands.append(command)
+            return Result()
+
+        with mock.patch.object(utils, "Popen", side_effect=fake_popen):
+            for prober, expected in (("ffprobe", ["-i", "-x.wav"]),
+                                     ("avprobe", ["-x.wav"])):
+                del commands[:]
+                with mock.patch.object(utils, "get_prober_name",
+                                       return_value=prober):
+                    utils.mediainfo_json("-x.wav")
+                    utils.mediainfo("-x.wav")
+                self.assertEqual(len(commands), 2)
+                for command in commands:
+                    self.assertEqual(command[0], prober)
+                    self.assertEqual(command[-len(expected):], expected)
 
 
 if __name__ == "__main__":
