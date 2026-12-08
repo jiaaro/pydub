@@ -171,8 +171,8 @@ class FileAccessTests(unittest.TestCase):
     def test_audio_segment_from_mp3(self):
         seg1 = AudioSegment.from_mp3(os.path.join(data_dir, 'test1.mp3'))
 
-        mp3_file = open(os.path.join(data_dir, 'test1.mp3'), 'rb')
-        seg2 = AudioSegment.from_mp3(mp3_file)
+        with open(os.path.join(data_dir, 'test1.mp3'), 'rb') as mp3_file:
+            seg2 = AudioSegment.from_mp3(mp3_file)
 
         self.assertEqual(len(seg1), len(seg2))
         self.assertTrue(seg1._data == seg2._data)
