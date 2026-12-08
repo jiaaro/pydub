@@ -1,5 +1,4 @@
 from __future__ import division
-from io import BufferedReader
 
 import json
 import os
@@ -52,6 +51,10 @@ def get_min_max_value(bit_depth):
 
 
 def _fd_or_path_or_tempfile(fd, mode='w+b', tempfile=True):
+    """
+    Return (file object, close_fd). close_fd is True only for files opened
+    here; file objects passed in belong to the caller and stay open.
+    """
     close_fd = False
     if fd is None and tempfile:
         fd = TemporaryFile(mode=mode)
@@ -59,9 +62,6 @@ def _fd_or_path_or_tempfile(fd, mode='w+b', tempfile=True):
 
     if isinstance(fd, basestring):
         fd = open(fd, mode=mode)
-        close_fd = True
-
-    if isinstance(fd, BufferedReader):
         close_fd = True
 
     try:
