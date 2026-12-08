@@ -7,7 +7,7 @@ OSX 10.10): https://gist.github.com/jiaaro/9767512210a1d80a8a0d
 
 import subprocess
 from tempfile import NamedTemporaryFile
-from .utils import get_player_name, make_chunks
+from .utils import audioop, get_player_name, make_chunks
 
 def _play_with_ffplay(seg):
     PLAYER = get_player_name()
@@ -30,7 +30,12 @@ def _play_with_pyaudio(seg):
     try:
         # break audio into half-second chunks (to allows keyboard interrupts)
         for chunk in make_chunks(seg, 500):
-            stream.write(chunk._data)
+            data = chunk._data
+            if seg.sample_width == 1:
+                # the stream format is paUInt8, but pydub's 8-bit samples
+                # are signed: move them into the unsigned range
+                data = audioop.bias(data, 1, 128)
+            stream.write(data)
     finally:
         stream.stop_stream()
         stream.close()
