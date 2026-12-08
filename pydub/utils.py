@@ -4,6 +4,7 @@ from io import BufferedReader
 import json
 import os
 import re
+import shutil
 import sys
 from subprocess import Popen, PIPE
 from math import log, ceil
@@ -148,17 +149,20 @@ def make_chunks(audio_segment, chunk_length):
 def which(program):
     """
     Mimics behavior of UNIX which command.
+
+    Looks in the current directory first (as pydub always did), then on
+    the PATH via shutil.which. Returns None if the program is not found,
+    also when the PATH environment variable is not set.
     """
     # Add .exe program extension for windows support
     if os.name == "nt" and not program.endswith(".exe"):
         program += ".exe"
 
-    envdir_list = [os.curdir] + os.environ["PATH"].split(os.pathsep)
+    program_path = os.path.join(os.curdir, program)
+    if os.path.isfile(program_path) and os.access(program_path, os.X_OK):
+        return program_path
 
-    for envdir in envdir_list:
-        program_path = os.path.join(envdir, program)
-        if os.path.isfile(program_path) and os.access(program_path, os.X_OK):
-            return program_path
+    return shutil.which(program)
 
 
 def get_encoder_name():
