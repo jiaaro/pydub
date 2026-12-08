@@ -1344,6 +1344,60 @@ class FadeBoundsTests(unittest.TestCase):
                          self.seg[100:].apply_gain(-6).raw_data)
 
 
+class RemoveDcOffsetClippingTests(unittest.TestCase):
+
+    @staticmethod
+    def segment(samples, sample_width, channels=1):
+        code = {1: 'b', 2: 'h', 4: 'i'}[sample_width]
+        data = struct.pack('<%d%s' % (len(samples), code), *samples)
+        return AudioSegment(data, sample_width=sample_width, frame_rate=8000,
+                            channels=channels)
+
+    @staticmethod
+    def limits(sample_width):
+        maximum = (1 << (8 * sample_width - 1)) - 1
+        return -maximum - 1, maximum
+
+    def test_given_offset_clips_instead_of_wrapping(self):
+        for sample_width in (1, 2, 4):
+            minimum, maximum = self.limits(sample_width)
+            samples = [maximum, maximum // 2, 0, minimum // 2, minimum]
+            seg = self.segment(samples, sample_width)
+            shift = int(round(0.5 * seg.max_possible_amplitude))
+
+            result = seg.remove_dc_offset(offset=-0.5)
+
+            self.assertEqual(list(result.get_array_of_samples()),
+                             [min(s + shift, maximum) for s in samples])
+
+    def test_measured_offset_clips_instead_of_wrapping(self):
+        from pydub.utils import audioop
+        for sample_width in (1, 2, 4):
+            minimum, maximum = self.limits(sample_width)
+            samples = [minimum] * 3 + [maximum]
+            seg = self.segment(samples, sample_width)
+            shift = -audioop.avg(seg.raw_data, sample_width)
+
+            result = seg.remove_dc_offset()
+
+            values = list(result.get_array_of_samples())
+            self.assertEqual(values[-1], maximum)
+            self.assertEqual(values[:3], [minimum + shift] * 3)
+
+    def test_one_channel_of_stereo(self):
+        minimum, maximum = self.limits(2)
+        left = [maximum, 0, minimum]
+        right = [1000, -1000, 0]
+        stereo = self.segment([v for frame in zip(left, right) for v in frame],
+                              2, channels=2)
+
+        result = stereo.remove_dc_offset(channel=1, offset=-0.5)
+
+        values = list(result.get_array_of_samples())
+        self.assertEqual(values[0::2], [maximum, 16384, -16384])
+        self.assertEqual(values[1::2], right)
+
+
 class FilterTests(unittest.TestCase):
 
     def setUp(self):

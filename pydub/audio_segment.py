@@ -1148,7 +1148,12 @@ class AudioSegment(object):
         def remove_data_dc(data, off):
             if not off:
                 off = audioop.avg(data, self.sample_width)
-            return audioop.bias(data, self.sample_width, -off)
+            # audioop.bias() wraps around on overflow (a loud positive
+            # sample would turn negative); add() clips instead
+            max_value = (1 << (8 * self.sample_width - 1)) - 1
+            shift = max(-max_value - 1, min(-off, max_value))
+            constant = audioop.bias(b"\0" * len(data), self.sample_width, shift)
+            return audioop.add(data, constant, self.sample_width)
 
         if self.channels == 1:
             return self._spawn(data=remove_data_dc(self._data, offset))
