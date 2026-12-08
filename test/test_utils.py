@@ -59,5 +59,26 @@ class DefaultConverterTests(unittest.TestCase):
         self.assertEqual(Segment().converter, "/usr/local/bin/ffmpeg")
 
 
+class FailedProcess(object):
+    returncode = 1
+
+    def communicate(self, input=None):
+        return b"", b"something went wrong"
+
+
+class SupportedCodecsTests(unittest.TestCase):
+
+    def test_failed_codec_query_returns_two_empty_sets(self):
+        # get_supported_codecs is cached; test the undecorated function
+        uncached = utils.get_supported_codecs.__wrapped__
+        with mock.patch.object(utils, "Popen", return_value=FailedProcess()):
+            self.assertEqual(uncached(), (set(), set()))
+
+            # used to raise IndexError on the [] that was returned
+            with mock.patch.object(utils, "get_supported_codecs", uncached):
+                self.assertEqual(utils.get_supported_decoders(), set())
+                self.assertEqual(utils.get_supported_encoders(), set())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -395,7 +395,8 @@ def get_supported_codecs():
     res = Popen(command, stdout=PIPE, stderr=PIPE)
     output = res.communicate()[0].decode("utf-8")
     if res.returncode != 0:
-        return []
+        # same shape as below: (decoders, encoders)
+        return (set(), set())
 
     if sys.platform == 'win32':
         output = output.replace("\r", "")
