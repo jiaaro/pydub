@@ -1294,6 +1294,56 @@ class NoConverterTests(unittest.TestCase):
         self.assertTrue(len(seg) == 0)
 
 
+class FadeBoundsTests(unittest.TestCase):
+
+    def setUp(self):
+        self.seg = Sine(440).to_audio_segment(duration=300, volume=-6)
+
+    def whole_fade(self, **gains):
+        return self.seg.fade(start=0, end=len(self.seg), **gains)
+
+    def test_fade_out_longer_than_segment(self):
+        # used to return a segment three times as long
+        for duration in (len(self.seg) + 1, 5000):
+            faded = self.seg.fade_out(duration)
+            self.assertEqual(faded.frame_count(), self.seg.frame_count())
+            self.assertEqual(faded.raw_data, self.whole_fade(to_gain=-120).raw_data)
+            self.assertLess(faded[-20:].rms, faded[:20].rms)
+
+    def test_fade_in_longer_than_segment(self):
+        for duration in (len(self.seg) + 1, 5000):
+            faded = self.seg.fade_in(duration)
+            self.assertEqual(faded.frame_count(), self.seg.frame_count())
+            self.assertEqual(faded.raw_data, self.whole_fade(from_gain=-120).raw_data)
+            self.assertLess(faded[:20].rms, faded[-20:].rms)
+
+    def test_fade_without_start_and_end_covers_whole_segment(self):
+        # used to raise TypeError
+        self.assertEqual(self.seg.fade(to_gain=-120).raw_data,
+                         self.whole_fade(to_gain=-120).raw_data)
+        self.assertEqual(self.seg.fade(from_gain=-120).raw_data,
+                         self.whole_fade(from_gain=-120).raw_data)
+
+    def test_fade_with_only_duration_starts_at_beginning(self):
+        self.assertEqual(self.seg.fade(to_gain=-120, duration=100).raw_data,
+                         self.seg.fade(to_gain=-120, start=0, end=100).raw_data)
+
+    def test_positions_outside_segment_are_clamped(self):
+        self.assertEqual(self.seg.fade(to_gain=-120, start=-5000, end=100).raw_data,
+                         self.seg.fade(to_gain=-120, start=0, end=100).raw_data)
+        self.assertEqual(self.seg.fade(to_gain=-120, start=100, end=5000).raw_data,
+                         self.seg.fade(to_gain=-120, start=100).raw_data)
+        faded = self.seg.fade(to_gain=-120, end=-5000)
+        self.assertEqual(faded.frame_count(), self.seg.frame_count())
+
+    def test_zero_length_fade(self):
+        faded = self.seg.fade(to_gain=-6, start=100, duration=0)
+        self.assertEqual(faded.frame_count(), self.seg.frame_count())
+        self.assertEqual(faded[:100].raw_data, self.seg[:100].raw_data)
+        self.assertEqual(faded[100:].raw_data,
+                         self.seg[100:].apply_gain(-6).raw_data)
+
+
 class FilterTests(unittest.TestCase):
 
     def setUp(self):

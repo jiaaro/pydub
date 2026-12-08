@@ -1295,6 +1295,9 @@ class AudioSegment(object):
         duration (int):
             default = until the end of the audio segment
             the duration of the fade
+
+        Negative positions count from the end of the segment. A fade that
+        reaches past either end of the segment is cut off there.
         """
         if None not in [duration, end, start]:
             raise TypeError('Only two of the three arguments, "start", '
@@ -1304,24 +1307,37 @@ class AudioSegment(object):
         if to_gain == 0 and from_gain == 0:
             return self
 
-        start = min(len(self), start) if start is not None else None
-        end = min(len(self), end) if end is not None else None
-
-        if start is not None and start < 0:
-            start += len(self)
-        if end is not None and end < 0:
-            end += len(self)
-
         if duration is not None and duration < 0:
             raise InvalidDuration("duration must be a positive integer")
 
-        if duration:
+        length = len(self)
+
+        # negative positions count from the end of the segment; positions
+        # past the end (like float('inf') in fade_out) mean the end
+        if start is not None:
+            start = min(start + length if start < 0 else start, length)
+        if end is not None:
+            end = min(end + length if end < 0 else end, length)
+
+        if duration is not None:
             if start is not None:
                 end = start + duration
             elif end is not None:
                 start = end - duration
-        else:
-            duration = end - start
+            else:
+                start = 0
+                end = duration
+
+        if start is None:
+            start = 0
+        if end is None:
+            end = length
+
+        # keep the fade inside the segment, e.g. for a fade_out() that is
+        # longer than the segment
+        start = max(0, min(start, length))
+        end = max(start, min(end, length))
+        duration = end - start
 
         from_power = db_to_float(from_gain)
 
@@ -1355,7 +1371,7 @@ class AudioSegment(object):
             start_frame = self.frame_count(ms=start)
             end_frame = self.frame_count(ms=end)
             fade_frames = end_frame - start_frame
-            scale_step = gain_delta / fade_frames
+            scale_step = gain_delta / fade_frames if fade_frames else 0
 
             for i in range(int(fade_frames)):
                 volume_change = from_power + (scale_step * i)
