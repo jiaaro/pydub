@@ -181,8 +181,8 @@ Copy the pydub directory into your python path. Zip
 
 ## Dependencies
 
-You can open and save WAV files with pure python. For opening and saving non-wav 
-files – like mp3 – you'll need [ffmpeg](http://www.ffmpeg.org/) or 
+You can open and save WAV files with just pydub and audioop-lts (which has been required since Python 3.13).
+For opening and saving non-wav files – like mp3 – you'll need [ffmpeg](http://www.ffmpeg.org/) or 
 [libav](http://libav.org/).
 
 ### Playback
