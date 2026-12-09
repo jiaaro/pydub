@@ -4,6 +4,7 @@ from io import BufferedReader
 import json
 import os
 import re
+import shutil
 import sys
 from subprocess import Popen, PIPE
 from math import log, ceil
@@ -14,7 +15,7 @@ from functools import wraps
 try:
     import audioop
 except ImportError:
-    import pyaudioop as audioop
+    from . import pyaudioop as audioop
 
 if sys.version_info >= (3, 0):
     basestring = str
@@ -148,17 +149,20 @@ def make_chunks(audio_segment, chunk_length):
 def which(program):
     """
     Mimics behavior of UNIX which command.
+
+    Looks in the current directory first (as pydub always did), then on
+    the PATH via shutil.which. Returns None if the program is not found,
+    also when the PATH environment variable is not set.
     """
     # Add .exe program extension for windows support
     if os.name == "nt" and not program.endswith(".exe"):
         program += ".exe"
 
-    envdir_list = [os.curdir] + os.environ["PATH"].split(os.pathsep)
+    program_path = os.path.join(os.curdir, program)
+    if os.path.isfile(program_path) and os.access(program_path, os.X_OK):
+        return program_path
 
-    for envdir in envdir_list:
-        program_path = os.path.join(envdir, program)
-        if os.path.isfile(program_path) and os.access(program_path, os.X_OK):
-            return program_path
+    return shutil.which(program)
 
 
 def get_encoder_name():
@@ -248,6 +252,17 @@ def get_extra_info(stderr):
     return extra_info
 
 
+def _prober_input(prober, filepath):
+    """
+    Arguments that name the input file for the prober. ffprobe gets it as
+    `-i <path>`, so a file name starting with "-" is not read as an option.
+    avprobe keeps the old positional form.
+    """
+    if prober == 'avprobe':
+        return [filepath]
+    return ["-i", filepath]
+
+
 def mediainfo_json(filepath, read_ahead_limit=-1):
     """Return json dictionary with media info(codec, duration, size, bitrate...) from filepath
     """
@@ -258,7 +273,7 @@ def mediainfo_json(filepath, read_ahead_limit=-1):
         "-show_streams",
     ]
     try:
-        command_args += [fsdecode(filepath)]
+        command_args += _prober_input(prober, fsdecode(filepath))
         stdin_parameter = None
         stdin_data = None
     except TypeError:
@@ -333,8 +348,7 @@ def mediainfo(filepath):
         "-v", "quiet",
         "-show_format",
         "-show_streams",
-        filepath
-    ]
+    ] + _prober_input(prober, filepath)
 
     command = [prober, '-of', 'old'] + command_args
     res = Popen(command, stdout=PIPE)
@@ -391,7 +405,8 @@ def get_supported_codecs():
     res = Popen(command, stdout=PIPE, stderr=PIPE)
     output = res.communicate()[0].decode("utf-8")
     if res.returncode != 0:
-        return []
+        # same shape as below: (decoders, encoders)
+        return (set(), set())
 
     if sys.platform == 'win32':
         output = output.replace("\r", "")

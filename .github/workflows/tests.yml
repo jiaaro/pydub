@@ -1,0 +1,48 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: py${{ matrix.python-version }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install ffmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      # Homebrew's "ffmpeg" formula is built without libvorbis, which the
+      # ogg export tests need; "ffmpeg-full" has it but is keg-only.
+      - name: Install ffmpeg (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install ffmpeg-full
+          echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
+      - name: Install ffmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+      - name: Show ffmpeg version
+        shell: bash
+        run: ffmpeg -version | head -n 1
+
+      # Installing the package also checks that its dependencies resolve,
+      # including audioop-lts on Python 3.13+.
+      - name: Install pydub
+        run: python -m pip install .
+      - name: Show audioop module
+        run: python -c "import pydub.utils as u; print(u.audioop)"
+
+      - name: Run tests
+        run: python test/test.py
