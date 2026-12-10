@@ -99,14 +99,22 @@ class LeadingDashFileNameTests(unittest.TestCase):
         os.chdir(self.cwd)
         shutil.rmtree(self.directory)
 
+    # these run the real ffprobe; avprobe (preferred by get_prober_name when
+    # installed) still gets the file name positionally
+    @unittest.skipIf(utils.which("ffprobe") is None, "ffprobe not installed")
     def test_mediainfo_json(self):
-        info = utils.mediainfo_json("-test1.wav")
+        with mock.patch.object(utils, "get_prober_name",
+                               return_value="ffprobe"):
+            info = utils.mediainfo_json("-test1.wav")
         self.assertIsNotNone(info)
         self.assertEqual(info["format"]["format_name"], "wav")
         self.assertEqual(info["streams"][0]["codec_type"], "audio")
 
+    @unittest.skipIf(utils.which("ffprobe") is None, "ffprobe not installed")
     def test_mediainfo(self):
-        info = utils.mediainfo("-test1.wav")
+        with mock.patch.object(utils, "get_prober_name",
+                               return_value="ffprobe"):
+            info = utils.mediainfo("-test1.wav")
         self.assertEqual(info.get("format_name"), "wav")
 
     def test_prober_commands(self):
