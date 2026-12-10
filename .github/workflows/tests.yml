@@ -44,5 +44,14 @@ jobs:
       - name: Show audioop module
         run: python -c "import pydub.utils as u; print(u.audioop)"
 
+      # every test/test*.py file, not only test/test.py
       - name: Run tests
-        run: python test/test.py
+        shell: bash
+        run: |
+          status=0
+          for f in test/test*.py; do
+            echo "::group::$f"
+            python "$f" || status=1
+            echo "::endgroup::"
+          done
+          exit $status
