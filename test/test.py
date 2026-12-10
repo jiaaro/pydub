@@ -1343,6 +1343,34 @@ class FadeBoundsTests(unittest.TestCase):
         self.assertEqual(faded[100:].raw_data,
                          self.seg[100:].apply_gain(-6).raw_data)
 
+    def test_frames_after_last_whole_millisecond_are_kept(self):
+        def segment(frames, frame_rate):
+            data = struct.pack('<%dh' % frames, *([1000] * frames))
+            return AudioSegment(data, sample_width=2, frame_rate=frame_rate,
+                                channels=1)
+
+        # 4411 frames is 100.02 ms, 4433 frames is 100.52 ms (len() 101),
+        # at 22050 Hz a millisecond is not a whole number of frames
+        for seg in (segment(4411, 44100), segment(4433, 44100),
+                    segment(2207, 22050), segment(1, 44100)):
+            fades = [
+                seg.fade(to_gain=-6, start=50, duration=0),
+                seg.fade(to_gain=-6, start=10, duration=50),
+                seg.fade(to_gain=-6, start=0, end=len(seg)),
+                seg.fade(from_gain=-6, end=-5, duration=40),
+                seg.fade_in(0), seg.fade_in(50), seg.fade_in(5000),
+                seg.fade_out(0), seg.fade_out(50), seg.fade_out(5000),
+            ]
+            for faded in fades:
+                self.assertEqual(faded.frame_count(), seg.frame_count())
+
+        seg = segment(4411, 44100)
+        faded = seg.fade(to_gain=-6, start=50, duration=0)
+        # 50 ms is frame 2205; everything from there on is at -6 dB
+        self.assertEqual(faded.raw_data,
+                         seg.raw_data[:2205 * 2]
+                         + seg.apply_gain(-6).raw_data[2205 * 2:])
+
 
 class RemoveDcOffsetClippingTests(unittest.TestCase):
 

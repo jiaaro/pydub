@@ -1351,12 +1351,27 @@ class AudioSegment(object):
         end = max(start, min(end, length))
         duration = end - start
 
+        # work on frame indices so that frames after the last whole
+        # millisecond are kept (len() is in whole milliseconds)
+        frame_count = int(self.frame_count())
+
+        def frame_index(ms):
+            if ms >= length:
+                return frame_count
+            return min(self._parse_position(ms), frame_count)
+
+        def frames(first, last):
+            return self._data[first * self.frame_width:last * self.frame_width]
+
+        start_frame = frame_index(start)
+        end_frame = frame_index(end)
+
         from_power = db_to_float(from_gain)
 
         output = []
 
         # original data - up until the crossfade portion, as is
-        before_fade = self[:start]._data
+        before_fade = frames(0, start_frame)
         if from_gain != 0:
             before_fade = audioop.mul(before_fade,
                                       self.sample_width,
@@ -1373,27 +1388,27 @@ class AudioSegment(object):
 
             for i in range(duration):
                 volume_change = from_power + (scale_step * i)
-                chunk = self[start + i]
-                chunk = audioop.mul(chunk._data,
+                chunk_end = end_frame if i == duration - 1 \
+                    else frame_index(start + i + 1)
+                chunk = frames(frame_index(start + i), chunk_end)
+                chunk = audioop.mul(chunk,
                                     self.sample_width,
                                     volume_change)
 
                 output.append(chunk)
         else:
-            start_frame = self.frame_count(ms=start)
-            end_frame = self.frame_count(ms=end)
             fade_frames = end_frame - start_frame
             scale_step = gain_delta / fade_frames if fade_frames else 0
 
-            for i in range(int(fade_frames)):
+            for i in range(fade_frames):
                 volume_change = from_power + (scale_step * i)
-                sample = self.get_frame(int(start_frame + i))
+                sample = self.get_frame(start_frame + i)
                 sample = audioop.mul(sample, self.sample_width, volume_change)
 
                 output.append(sample)
 
         # original data after the crossfade portion, at the new volume
-        after_fade = self[end:]._data
+        after_fade = frames(end_frame, frame_count)
         if to_gain != 0:
             after_fade = audioop.mul(after_fade,
                                      self.sample_width,
