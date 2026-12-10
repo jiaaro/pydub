@@ -1384,6 +1384,18 @@ class RemoveDcOffsetClippingTests(unittest.TestCase):
             self.assertEqual(values[-1], maximum)
             self.assertEqual(values[:3], [minimum + shift] * 3)
 
+    def test_full_scale_negative_offset_is_removed(self):
+        # the shift (maximum + 1) is one more than a single sample can hold
+        for sample_width in (1, 2, 4):
+            minimum, maximum = self.limits(sample_width)
+            seg = self.segment([minimum, minimum], sample_width)
+            self.assertEqual(list(seg.remove_dc_offset().get_array_of_samples()),
+                             [0, 0])
+            seg = self.segment([minimum, 0], sample_width)
+            self.assertEqual(
+                list(seg.remove_dc_offset(offset=-1.0).get_array_of_samples()),
+                [0, maximum])
+
     def test_one_channel_of_stereo(self):
         minimum, maximum = self.limits(2)
         left = [maximum, 0, minimum]

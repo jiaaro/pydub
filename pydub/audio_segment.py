@@ -1151,9 +1151,16 @@ class AudioSegment(object):
             # audioop.bias() wraps around on overflow (a loud positive
             # sample would turn negative); add() clips instead
             max_value = (1 << (8 * self.sample_width - 1)) - 1
-            shift = max(-max_value - 1, min(-off, max_value))
-            constant = audioop.bias(b"\0" * len(data), self.sample_width, shift)
-            return audioop.add(data, constant, self.sample_width)
+            shift = -off
+            # a shift of max_value + 1 (e.g. +128 for an offset of -128 in
+            # 8-bit audio) does not fit in one sample, so add it in steps
+            while shift:
+                step = max(-max_value - 1, min(shift, max_value))
+                constant = audioop.bias(b"\0" * len(data), self.sample_width,
+                                        step)
+                data = audioop.add(data, constant, self.sample_width)
+                shift -= step
+            return data
 
         if self.channels == 1:
             return self._spawn(data=remove_data_dc(self._data, offset))
