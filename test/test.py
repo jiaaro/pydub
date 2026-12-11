@@ -9,6 +9,8 @@ from tempfile import (
 )
 import tempfile
 import struct
+import subprocess
+from unittest import mock
 
 from pydub import AudioSegment
 from pydub.audio_segment import extract_wav_headers
@@ -21,6 +23,7 @@ from pydub.utils import (
     get_supported_decoders,
     get_supported_encoders,
 )
+from pydub.playback import _play_with_ffplay
 from pydub.exceptions import (
     InvalidTag,
     InvalidID3TagVersion,
@@ -1394,6 +1397,38 @@ class PartialAudioSegmentLoadTests(unittest.TestCase):
         partial_seg2 = AudioSegment.from_file(self.raw_path_str, format="raw", sample_width=2, frame_rate=32000, channels=2, start_second=1., duration=1.)
         self.assertEqual(len(partial_seg1), len(partial_seg2))
         self.assertEqual(partial_seg1._data, partial_seg2._data)
+
+
+class PlaybackTests(unittest.TestCase):
+
+    def test_ffplay_output_is_logged_not_printed(self):
+        seg = AudioSegment.silent(duration=100)
+        fake_process = mock.Mock()
+        fake_process.communicate.return_value = (b"", b"ffplay noise\n")
+
+        with mock.patch("pydub.playback.get_player_name", return_value="ffplay"), \
+                mock.patch("pydub.playback.subprocess.Popen", return_value=fake_process) as popen, \
+                self.assertLogs("pydub.converter", level="DEBUG") as logs:
+            _play_with_ffplay(seg)
+
+        # output is captured instead of going to the console...
+        _, kwargs = popen.call_args
+        self.assertEqual(kwargs["stdout"], subprocess.PIPE)
+        self.assertEqual(kwargs["stderr"], subprocess.PIPE)
+        # ...and written to the logger at DEBUG level
+        self.assertTrue(any("ffplay noise" in line for line in logs.output))
+
+    def test_ffplay_is_stopped_on_keyboard_interrupt(self):
+        seg = AudioSegment.silent(duration=100)
+        fake_process = mock.Mock()
+        fake_process.communicate.side_effect = KeyboardInterrupt
+
+        with mock.patch("pydub.playback.get_player_name", return_value="ffplay"), \
+                mock.patch("pydub.playback.subprocess.Popen", return_value=fake_process):
+            with self.assertRaises(KeyboardInterrupt):
+                _play_with_ffplay(seg)
+
+        fake_process.kill.assert_called_once()
 
 
 if __name__ == "__main__":

@@ -153,6 +153,9 @@ subprocess.call(['ffmpeg', '-y', '-i', '/var/folders/71/42k8g72x4pq09tfp920d033r
 Don't worry about the temporary files used in the conversion. They're cleaned up 
 automatically.
 
+Output from ffmpeg/avlib (including `ffplay`/`avplay` when using `pydub.playback`)
+is written to this logger at the `DEBUG` level instead of being printed to the console.
+
 ## Bugs & Questions
 
 You can file bugs in our [github issues tracker](https://github.com/jiaaro/pydub/issues), 
