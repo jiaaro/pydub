@@ -1057,6 +1057,16 @@ class AudioSegmentTests(unittest.TestCase):
         self.assertWithinTolerance(seg.get_dc_offset(1), -0.16, tolerance=0.01)
         self.assertWithinTolerance(seg.get_dc_offset(2), 0.1, tolerance=0.01)
 
+    def test_explicit_zero_dc_offset_preserves_samples(self):
+        seg = self.seg_dc_offset
+        self.assertEqual(seg.remove_dc_offset(offset=0.0).raw_data, seg.raw_data)
+        self.assertEqual(seg.remove_dc_offset(channel=2, offset=0).raw_data, seg.raw_data)
+
+    def test_dc_offset_rounding_to_zero_preserves_samples(self):
+        mono = self.seg_dc_offset.split_to_mono()[0]
+        offset = 0.25 / mono.max_possible_amplitude
+        self.assertEqual(mono.remove_dc_offset(offset=offset).raw_data, mono.raw_data)
+
     def test_remove_dc_offset(self):
         seg = self.seg_dc_offset
 

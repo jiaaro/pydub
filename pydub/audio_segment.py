@@ -1139,11 +1139,12 @@ class AudioSegment(object):
         if channel and not 1 <= channel <= 2:
             raise ValueError("channel value must be None, 1 (left) or 2 (right)")
 
-        if offset and not -1.0 <= offset <= 1.0:
-            raise ValueError("offset value must be in range -1.0 to 1.0")
-
-        if offset:
+        if offset is not None:
+            if not -1.0 <= offset <= 1.0:
+                raise ValueError("offset value must be in range -1.0 to 1.0")
             offset = int(round(offset * self.max_possible_amplitude))
+            if offset == 0:
+                return self
 
         def remove_data_dc(data, off):
             if not off:
