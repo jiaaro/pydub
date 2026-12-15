@@ -79,6 +79,22 @@ def classproperty(func):
     return ClassPropertyDescriptor(func)
 
 
+class _DefaultConverter(object):
+    """
+    Default value of AudioSegment.converter: looks for ffmpeg/avconv on
+    first use instead of when pydub is imported. Assigning
+    AudioSegment.converter (or an instance's converter) replaces it.
+    """
+
+    def __init__(self):
+        self.name = None
+
+    def __get__(self, obj, klass=None):
+        if self.name is None:
+            self.name = get_encoder_name()
+        return self.name
+
+
 AUDIO_FILE_EXT_ALIASES = {
     "m4a": "mp4",
     "wave": "wav",
@@ -160,7 +176,7 @@ class AudioSegment(object):
         first_second = a[:1000] # get the first second of an mp3
         slice = a[5000:10000] # get a slice from 5 to 10 seconds of an mp3
     """
-    converter = get_encoder_name()  # either ffmpeg or avconv
+    converter = _DefaultConverter()  # either ffmpeg or avconv, found on first use
 
     # TODO: remove in 1.0 release
     # maintain backwards compatibility for ffmpeg attr (now called converter)
