@@ -645,7 +645,7 @@ Returns a list of all silent sections [start, end] in milliseconds of audio_segm
 **Supported keyword arguments**:
 
 - `min_silence_len` | example: `500` | default: 1000
-  The minimum length for silent sections in milliseconds. If it is greater than the length of the audio segment an empty list will be returned.
+  The minimum length for silent sections in milliseconds. If it is greater than the length of the audio segment, the whole segment is returned as a single nonsilent section.
 
 - `silence_thresh` | example: `-20` | default: -16
   The upper bound for how quiet is silent in dBFS.
@@ -660,7 +660,7 @@ Returns list of audio segments from splitting audio_segment on silent sections.
 **Supported keyword arguments**:
 
 - `min_silence_len` | example: `500` | default: 1000
-  The minimum length for silent sections in milliseconds. If it is greater than the length of the audio segment an empty list will be returned.
+  The minimum length for silent sections in milliseconds. If it is greater than the length of the audio segment, no split is made and a list containing the whole segment is returned.
 
 - `silence_thresh` | example: `-20` | default: -16
   The upper bound for how quiet is silent in dBFS.
