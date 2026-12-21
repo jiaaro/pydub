@@ -664,18 +664,26 @@ class AudioSegment(object):
 
             return False
 
+        def cropped(obj):
+            if start_second is None and duration is None:
+                return obj
+            elif start_second is not None and duration is None:
+                return obj[start_second*1000:]
+            elif start_second is None and duration is not None:
+                return obj[:duration*1000]
+            else:
+                return obj[start_second*1000:(start_second+duration)*1000]
+
         if is_format("wav"):
             try:
-                if start_second is None and duration is None:
-                    return cls._from_safe_wav(file)
-                elif start_second is not None and duration is None:
-                    return cls._from_safe_wav(file)[start_second*1000:]
-                elif start_second is None and duration is not None:
-                    return cls._from_safe_wav(file)[:duration*1000]
-                else:
-                    return cls._from_safe_wav(file)[start_second*1000:(start_second+duration)*1000]
+                obj = cls._from_safe_wav(file)
             except:
                 file.seek(0)
+            else:
+                # close the file if it was opened here (from a path)
+                if close_file:
+                    file.close()
+                return cropped(obj)
         elif is_format("raw") or is_format("pcm"):
             sample_width = kwargs['sample_width']
             frame_rate = kwargs['frame_rate']
@@ -686,14 +694,10 @@ class AudioSegment(object):
                 'channels': channels,
                 'frame_width': channels * sample_width
             }
-            if start_second is None and duration is None:
-                return cls(data=file.read(), metadata=metadata)
-            elif start_second is not None and duration is None:
-                return cls(data=file.read(), metadata=metadata)[start_second*1000:]
-            elif start_second is None and duration is not None:
-                return cls(data=file.read(), metadata=metadata)[:duration*1000]
-            else:
-                return cls(data=file.read(), metadata=metadata)[start_second*1000:(start_second+duration)*1000]
+            data = file.read()
+            if close_file:
+                file.close()
+            return cropped(cls(data=data, metadata=metadata))
 
         conversion_command = [cls.converter,
                               '-y',  # always overwrite existing files
