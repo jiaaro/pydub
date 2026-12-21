@@ -1148,7 +1148,19 @@ class AudioSegment(object):
         def remove_data_dc(data, off):
             if not off:
                 off = audioop.avg(data, self.sample_width)
-            return audioop.bias(data, self.sample_width, -off)
+            # audioop.bias() wraps around on overflow (a loud positive
+            # sample would turn negative); add() clips instead
+            max_value = (1 << (8 * self.sample_width - 1)) - 1
+            shift = -off
+            # a shift of max_value + 1 (e.g. +128 for an offset of -128 in
+            # 8-bit audio) does not fit in one sample, so add it in steps
+            while shift:
+                step = max(-max_value - 1, min(shift, max_value))
+                constant = audioop.bias(b"\0" * len(data), self.sample_width,
+                                        step)
+                data = audioop.add(data, constant, self.sample_width)
+                shift -= step
+            return data
 
         if self.channels == 1:
             return self._spawn(data=remove_data_dc(self._data, offset))
@@ -1295,6 +1307,9 @@ class AudioSegment(object):
         duration (int):
             default = until the end of the audio segment
             the duration of the fade
+
+        Negative positions count from the end of the segment. A fade that
+        reaches past either end of the segment is cut off there.
         """
         if None not in [duration, end, start]:
             raise TypeError('Only two of the three arguments, "start", '
@@ -1304,31 +1319,59 @@ class AudioSegment(object):
         if to_gain == 0 and from_gain == 0:
             return self
 
-        start = min(len(self), start) if start is not None else None
-        end = min(len(self), end) if end is not None else None
-
-        if start is not None and start < 0:
-            start += len(self)
-        if end is not None and end < 0:
-            end += len(self)
-
         if duration is not None and duration < 0:
             raise InvalidDuration("duration must be a positive integer")
 
-        if duration:
+        length = len(self)
+
+        # negative positions count from the end of the segment; positions
+        # past the end (like float('inf') in fade_out) mean the end
+        if start is not None:
+            start = min(start + length if start < 0 else start, length)
+        if end is not None:
+            end = min(end + length if end < 0 else end, length)
+
+        if duration is not None:
             if start is not None:
                 end = start + duration
             elif end is not None:
                 start = end - duration
-        else:
-            duration = end - start
+            else:
+                start = 0
+                end = duration
+
+        if start is None:
+            start = 0
+        if end is None:
+            end = length
+
+        # keep the fade inside the segment, e.g. for a fade_out() that is
+        # longer than the segment
+        start = max(0, min(start, length))
+        end = max(start, min(end, length))
+        duration = end - start
+
+        # work on frame indices so that frames after the last whole
+        # millisecond are kept (len() is in whole milliseconds)
+        frame_count = int(self.frame_count())
+
+        def frame_index(ms):
+            if ms >= length:
+                return frame_count
+            return min(self._parse_position(ms), frame_count)
+
+        def frames(first, last):
+            return self._data[first * self.frame_width:last * self.frame_width]
+
+        start_frame = frame_index(start)
+        end_frame = frame_index(end)
 
         from_power = db_to_float(from_gain)
 
         output = []
 
         # original data - up until the crossfade portion, as is
-        before_fade = self[:start]._data
+        before_fade = frames(0, start_frame)
         if from_gain != 0:
             before_fade = audioop.mul(before_fade,
                                       self.sample_width,
@@ -1345,27 +1388,27 @@ class AudioSegment(object):
 
             for i in range(duration):
                 volume_change = from_power + (scale_step * i)
-                chunk = self[start + i]
-                chunk = audioop.mul(chunk._data,
+                chunk_end = end_frame if i == duration - 1 \
+                    else frame_index(start + i + 1)
+                chunk = frames(frame_index(start + i), chunk_end)
+                chunk = audioop.mul(chunk,
                                     self.sample_width,
                                     volume_change)
 
                 output.append(chunk)
         else:
-            start_frame = self.frame_count(ms=start)
-            end_frame = self.frame_count(ms=end)
             fade_frames = end_frame - start_frame
-            scale_step = gain_delta / fade_frames
+            scale_step = gain_delta / fade_frames if fade_frames else 0
 
-            for i in range(int(fade_frames)):
+            for i in range(fade_frames):
                 volume_change = from_power + (scale_step * i)
-                sample = self.get_frame(int(start_frame + i))
+                sample = self.get_frame(start_frame + i)
                 sample = audioop.mul(sample, self.sample_width, volume_change)
 
                 output.append(sample)
 
         # original data after the crossfade portion, at the new volume
-        after_fade = self[end:]._data
+        after_fade = frames(end_frame, frame_count)
         if to_gain != 0:
             after_fade = audioop.mul(after_fade,
                                      self.sample_width,

@@ -1294,6 +1294,150 @@ class NoConverterTests(unittest.TestCase):
         self.assertTrue(len(seg) == 0)
 
 
+class FadeBoundsTests(unittest.TestCase):
+
+    def setUp(self):
+        self.seg = Sine(440).to_audio_segment(duration=300, volume=-6)
+
+    def whole_fade(self, **gains):
+        return self.seg.fade(start=0, end=len(self.seg), **gains)
+
+    def test_fade_out_longer_than_segment(self):
+        # used to return a segment three times as long
+        for duration in (len(self.seg) + 1, 5000):
+            faded = self.seg.fade_out(duration)
+            self.assertEqual(faded.frame_count(), self.seg.frame_count())
+            self.assertEqual(faded.raw_data, self.whole_fade(to_gain=-120).raw_data)
+            self.assertLess(faded[-20:].rms, faded[:20].rms)
+
+    def test_fade_in_longer_than_segment(self):
+        for duration in (len(self.seg) + 1, 5000):
+            faded = self.seg.fade_in(duration)
+            self.assertEqual(faded.frame_count(), self.seg.frame_count())
+            self.assertEqual(faded.raw_data, self.whole_fade(from_gain=-120).raw_data)
+            self.assertLess(faded[:20].rms, faded[-20:].rms)
+
+    def test_fade_without_start_and_end_covers_whole_segment(self):
+        # used to raise TypeError
+        self.assertEqual(self.seg.fade(to_gain=-120).raw_data,
+                         self.whole_fade(to_gain=-120).raw_data)
+        self.assertEqual(self.seg.fade(from_gain=-120).raw_data,
+                         self.whole_fade(from_gain=-120).raw_data)
+
+    def test_fade_with_only_duration_starts_at_beginning(self):
+        self.assertEqual(self.seg.fade(to_gain=-120, duration=100).raw_data,
+                         self.seg.fade(to_gain=-120, start=0, end=100).raw_data)
+
+    def test_positions_outside_segment_are_clamped(self):
+        self.assertEqual(self.seg.fade(to_gain=-120, start=-5000, end=100).raw_data,
+                         self.seg.fade(to_gain=-120, start=0, end=100).raw_data)
+        self.assertEqual(self.seg.fade(to_gain=-120, start=100, end=5000).raw_data,
+                         self.seg.fade(to_gain=-120, start=100).raw_data)
+        faded = self.seg.fade(to_gain=-120, end=-5000)
+        self.assertEqual(faded.frame_count(), self.seg.frame_count())
+
+    def test_zero_length_fade(self):
+        faded = self.seg.fade(to_gain=-6, start=100, duration=0)
+        self.assertEqual(faded.frame_count(), self.seg.frame_count())
+        self.assertEqual(faded[:100].raw_data, self.seg[:100].raw_data)
+        self.assertEqual(faded[100:].raw_data,
+                         self.seg[100:].apply_gain(-6).raw_data)
+
+    def test_frames_after_last_whole_millisecond_are_kept(self):
+        def segment(frames, frame_rate):
+            data = struct.pack('<%dh' % frames, *([1000] * frames))
+            return AudioSegment(data, sample_width=2, frame_rate=frame_rate,
+                                channels=1)
+
+        # 4411 frames is 100.02 ms, 4433 frames is 100.52 ms (len() 101),
+        # at 22050 Hz a millisecond is not a whole number of frames
+        for seg in (segment(4411, 44100), segment(4433, 44100),
+                    segment(2207, 22050), segment(1, 44100)):
+            fades = [
+                seg.fade(to_gain=-6, start=50, duration=0),
+                seg.fade(to_gain=-6, start=10, duration=50),
+                seg.fade(to_gain=-6, start=0, end=len(seg)),
+                seg.fade(from_gain=-6, end=-5, duration=40),
+                seg.fade_in(0), seg.fade_in(50), seg.fade_in(5000),
+                seg.fade_out(0), seg.fade_out(50), seg.fade_out(5000),
+            ]
+            for faded in fades:
+                self.assertEqual(faded.frame_count(), seg.frame_count())
+
+        seg = segment(4411, 44100)
+        faded = seg.fade(to_gain=-6, start=50, duration=0)
+        # 50 ms is frame 2205; everything from there on is at -6 dB
+        self.assertEqual(faded.raw_data,
+                         seg.raw_data[:2205 * 2]
+                         + seg.apply_gain(-6).raw_data[2205 * 2:])
+
+
+class RemoveDcOffsetClippingTests(unittest.TestCase):
+
+    @staticmethod
+    def segment(samples, sample_width, channels=1):
+        code = {1: 'b', 2: 'h', 4: 'i'}[sample_width]
+        data = struct.pack('<%d%s' % (len(samples), code), *samples)
+        return AudioSegment(data, sample_width=sample_width, frame_rate=8000,
+                            channels=channels)
+
+    @staticmethod
+    def limits(sample_width):
+        maximum = (1 << (8 * sample_width - 1)) - 1
+        return -maximum - 1, maximum
+
+    def test_given_offset_clips_instead_of_wrapping(self):
+        for sample_width in (1, 2, 4):
+            minimum, maximum = self.limits(sample_width)
+            samples = [maximum, maximum // 2, 0, minimum // 2, minimum]
+            seg = self.segment(samples, sample_width)
+            shift = int(round(0.5 * seg.max_possible_amplitude))
+
+            result = seg.remove_dc_offset(offset=-0.5)
+
+            self.assertEqual(list(result.get_array_of_samples()),
+                             [min(s + shift, maximum) for s in samples])
+
+    def test_measured_offset_clips_instead_of_wrapping(self):
+        from pydub.utils import audioop
+        for sample_width in (1, 2, 4):
+            minimum, maximum = self.limits(sample_width)
+            samples = [minimum] * 3 + [maximum]
+            seg = self.segment(samples, sample_width)
+            shift = -audioop.avg(seg.raw_data, sample_width)
+
+            result = seg.remove_dc_offset()
+
+            values = list(result.get_array_of_samples())
+            self.assertEqual(values[-1], maximum)
+            self.assertEqual(values[:3], [minimum + shift] * 3)
+
+    def test_full_scale_negative_offset_is_removed(self):
+        # the shift (maximum + 1) is one more than a single sample can hold
+        for sample_width in (1, 2, 4):
+            minimum, maximum = self.limits(sample_width)
+            seg = self.segment([minimum, minimum], sample_width)
+            self.assertEqual(list(seg.remove_dc_offset().get_array_of_samples()),
+                             [0, 0])
+            seg = self.segment([minimum, 0], sample_width)
+            self.assertEqual(
+                list(seg.remove_dc_offset(offset=-1.0).get_array_of_samples()),
+                [0, maximum])
+
+    def test_one_channel_of_stereo(self):
+        minimum, maximum = self.limits(2)
+        left = [maximum, 0, minimum]
+        right = [1000, -1000, 0]
+        stereo = self.segment([v for frame in zip(left, right) for v in frame],
+                              2, channels=2)
+
+        result = stereo.remove_dc_offset(channel=1, offset=-0.5)
+
+        values = list(result.get_array_of_samples())
+        self.assertEqual(values[0::2], [maximum, 16384, -16384])
+        self.assertEqual(values[1::2], right)
+
+
 class FilterTests(unittest.TestCase):
 
     def setUp(self):
