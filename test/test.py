@@ -755,6 +755,15 @@ class AudioSegmentTests(unittest.TestCase):
         self.assertTrue(self.seg1 == wav)
         self.assertFalse(self.seg1 != wav)
 
+    def test_equal_segments_are_interchangeable_as_dictionary_keys(self):
+        pcm = b"\x01\x00" * 160
+        original = AudioSegment(pcm, sample_width=2, frame_rate=8000, channels=1)
+        same_data = AudioSegment(pcm, sample_width=2, frame_rate=16000, channels=1)
+
+        # AudioSegment equality has historically compared PCM data alone.
+        self.assertEqual(original, same_data)
+        self.assertEqual({original: "cached"}[same_data], "cached")
+
     def test_duration(self):
         self.assertEqual(int(self.seg1.duration_seconds), 10)
 
