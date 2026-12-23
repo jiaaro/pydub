@@ -29,6 +29,7 @@ from pydub.exceptions import (
     MissingAudioParameter,
 )
 from pydub.silence import (
+    detect_nonsilent,
     detect_silence,
     split_on_silence,
 )
@@ -1106,6 +1107,15 @@ class SilenceTests(unittest.TestCase):
 
         self.seg1 = test1wav
         self.seg4 = test4wav
+
+    def test_empty_segment_has_no_nonsilent_ranges(self):
+        empty = AudioSegment.empty()
+        self.assertEqual(detect_nonsilent(empty), [])
+        self.assertEqual(split_on_silence(empty), [])
+
+    def test_short_tone_is_not_empty(self):
+        tone = Sine(440).to_audio_segment(duration=10)
+        self.assertEqual(detect_nonsilent(tone), [[0, len(tone)]])
 
     def test_split_on_silence_complete_silence(self):
         seg = AudioSegment.silent(5000)
