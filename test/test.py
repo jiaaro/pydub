@@ -182,6 +182,22 @@ class FileAccessTests(unittest.TestCase):
 test1wav = test4wav = test1 = test2 = test3 = testparty = testdcoffset = None
 
 
+class GeneratedFrameCountTests(unittest.TestCase):
+
+    def test_silence_keeps_all_whole_frames(self):
+        segment = AudioSegment.silent(duration=4095, frame_rate=8000)
+        self.assertEqual(segment.frame_count(), 32760)
+
+    def test_generator_keeps_all_whole_frames(self):
+        segment = Sine(1000, sample_rate=8000).to_audio_segment(duration=4095)
+        self.assertEqual(segment.frame_count(), 32760)
+
+    def test_fractional_frames_are_truncated(self):
+        self.assertEqual(AudioSegment.silent(1, frame_rate=22500).frame_count(), 22)
+        tone = Sine(1000, sample_rate=22500).to_audio_segment(duration=1)
+        self.assertEqual(tone.frame_count(), 22)
+
+
 class AudioSegmentTests(unittest.TestCase):
 
     def setUp(self):
