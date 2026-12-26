@@ -239,7 +239,7 @@ class AudioSegment(object):
 
             # Workaround for python 2 vs python 3. _data in 2.x are length-1 strings,
             # And in 3.x are ints.
-            pack_fmt = 'BBB' if isinstance(self._data[0], int) else 'ccc'
+            pack_fmt = 'BBB' if not self._data or isinstance(self._data[0], int) else 'ccc'
 
             # This conversion maintains the 24 bit values.  The values are
             # not scaled up to the 32 bit range.  Other conversions could be

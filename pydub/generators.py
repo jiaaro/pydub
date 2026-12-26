@@ -11,6 +11,7 @@ import math
 import array
 import itertools
 import random
+import struct
 from .audio_segment import AudioSegment
 from .utils import (
     db_to_float,
@@ -35,7 +36,6 @@ class SignalGenerator(object):
         """
         minval, maxval = get_min_max_value(self.bit_depth)
         sample_width = get_frame_width(self.bit_depth)
-        array_type = get_array_type(self.bit_depth)
 
         gain = db_to_float(volume)
         sample_count = int(self.sample_rate * (duration / 1000.0))
@@ -43,12 +43,22 @@ class SignalGenerator(object):
         sample_data = (int(val * maxval * gain) for val in self.generate())
         sample_data = itertools.islice(sample_data, 0, sample_count)
 
-        data = array.array(array_type, sample_data)
-        
-        try:
-            data = data.tobytes()
-        except:
-            data = data.tostring()
+        if self.bit_depth == 24:
+            # The array module has no 3-byte type, so pack each sample
+            # as the low three bytes of a little-endian 32-bit integer.
+            # AudioSegment converts the 24-bit data to 32-bit on creation.
+            data = b''.join(
+                struct.pack('<I', sample & 0xffffff)[:3]
+                for sample in sample_data
+            )
+        else:
+            array_type = get_array_type(self.bit_depth)
+            data = array.array(array_type, sample_data)
+
+            try:
+                data = data.tobytes()
+            except:
+                data = data.tostring()
 
         return AudioSegment(data=data, metadata={
             "channels": 1,
