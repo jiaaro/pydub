@@ -22,6 +22,7 @@ if sys.version_info >= (3, 0):
 FRAME_WIDTHS = {
     8: 1,
     16: 2,
+    24: 3,
     32: 4,
 }
 ARRAY_TYPES = {
@@ -32,6 +33,7 @@ ARRAY_TYPES = {
 ARRAY_RANGES = {
     8: (-0x80, 0x7f),
     16: (-0x8000, 0x7fff),
+    24: (-0x800000, 0x7fffff),
     32: (-0x80000000, 0x7fffffff),
 }
 

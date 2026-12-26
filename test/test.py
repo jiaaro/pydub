@@ -1175,6 +1175,24 @@ class GeneratorTests(unittest.TestCase):
         self.assertAlmostEqual(square_dbfs, 0.0, places=1)
         self.assertAlmostEqual(white_noise_dbfs, -5, places=0)
 
+    def test_24_bit(self):
+        # The generators module documents 24 as a supported bit depth.
+        # AudioSegment stores 24-bit audio as 32-bit, so the resulting
+        # segment has a sample width of 4.
+        square = Square(440, bit_depth=24).to_audio_segment(duration=100)
+        self.assertEqual(len(square), 100)
+        self.assertEqual(square.sample_width, 4)
+        self.assertAlmostEqual(square.dBFS, 0.0, places=1)
+
+        sine = Sine(440, bit_depth=24).to_audio_segment(duration=1000)
+        self.assertEqual(len(sine), 1000)
+        self.assertAlmostEqual(sine.dBFS, -3.0, places=1)
+
+    def test_24_bit_empty(self):
+        seg = Sine(440, bit_depth=24).to_audio_segment(duration=0)
+        self.assertEqual(len(seg), 0)
+        self.assertEqual(seg.sample_width, 4)
+
     def test_duration(self):
         one_sec = Sine(440).to_audio_segment(duration=1000)
         five_sec = Sine(440).to_audio_segment(duration=5000)
