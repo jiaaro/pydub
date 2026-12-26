@@ -475,7 +475,11 @@ Creates an equivalent version of this `AudioSegment` with the specified sample w
 
 ### AudioSegment(…).set_frame_rate()
 
-Creates an equivalent version of this `AudioSegment` with the specified frame rate (in Hz). Increasing this value does not generally cause a reduction in quality. Reducing it *definitely does* cause a loss in quality. Higher frame rate means larger frequency response (higher frequencies can be represented).
+Resamples this `AudioSegment` to the specified frame rate (in Hz). If the rate is unchanged, the method returns the original segment.
+
+Pydub calls `audioop.ratecv` with its default filter weights. In CPython's `audioop`, this uses linear interpolation between adjacent samples. For example, doubling the rate turns sample values `[0, 1000, 0]` into `[0, 500, 1000, 500, 0]`.
+
+Increasing the rate cannot restore missing high frequencies. When reducing the rate, frequencies above half the new rate can cause aliasing because this method does not apply a separate anti-aliasing filter.
 
 ### AudioSegment(…).set_channels()
 
