@@ -1126,6 +1126,13 @@ class SilenceTests(unittest.TestCase):
         silent_ranges = detect_silence(seg, min_silence_len=1000, silence_thresh=-20)
         self.assertEqual(silent_ranges, [[0, 5000]])
 
+    def test_seek_step_larger_than_silence_window(self):
+        gap = AudioSegment.silent(100, frame_rate=44100)
+        sound = gap + Sine(500).to_audio_segment(100) + gap
+        ranges = detect_silence(sound, min_silence_len=100, seek_step=200)
+        self.assertEqual(ranges, [[0, 100], [200, 300]])
+        self.assertEqual(detect_silence(gap * 3, 100, seek_step=200), [[0, 300]])
+
     def test_detect_tight_silent_segment(self):
         seg = AudioSegment.silent(1000)
         silent_ranges = detect_silence(seg, min_silence_len=1000, silence_thresh=-20)
