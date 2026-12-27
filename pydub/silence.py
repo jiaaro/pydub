@@ -14,13 +14,17 @@ def detect_silence(audio_segment, min_silence_len=1000, silence_thresh=-16, seek
     audio_segment - the segment to find silence in
     min_silence_len - the minimum length for any silent section
     silence_thresh - the upper bound for how quiet is silent in dFBS
-    seek_step - step size for interating over the segment in ms
+    seek_step - step size in ms, capped at min_silence_len
     """
     seg_len = len(audio_segment)
 
     # you can't have a silent portion of a sound that is longer than the sound
     if seg_len < min_silence_len:
         return []
+
+    # Don't merge silent windows across audio we never checked.
+    if 0 < min_silence_len < seek_step:
+        seek_step = min_silence_len
 
     # convert silence threshold to a float value (so we can compare it to rms)
     silence_thresh = db_to_float(silence_thresh) * audio_segment.max_possible_amplitude
