@@ -899,6 +899,15 @@ class AudioSegmentTests(unittest.TestCase):
         func = partial(seg.fade, start=1, end=1, duration=1)
         self.assertRaises(TypeError, func)
 
+    def test_silent_preserves_whole_frames(self):
+        duration = 8040 / 8000.0 * 1000
+        self.assertEqual(AudioSegment.silent(duration, frame_rate=8000).frame_count(), 8040)
+        self.assertEqual(AudioSegment.silent(1013, frame_rate=16000).frame_count(), 16208)
+
+    def test_silent_truncates_fractional_frames(self):
+        self.assertEqual(AudioSegment.silent(1, frame_rate=44100).frame_count(), 44)
+        self.assertEqual(AudioSegment.silent(1.99, frame_rate=1000).frame_count(), 1)
+
     def test_silent(self):
         seg = AudioSegment.silent(len(self.seg1))
         self.assertEqual(len(self.seg1), len(seg))
