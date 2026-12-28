@@ -10,7 +10,7 @@ audio_segment.high_pass_filter() instead of the slower, less powerful versions
 provided by pydub.effects.
 """
 from scipy.signal import butter, sosfilt
-from .utils import (register_pydub_effect,stereo_to_ms,ms_to_stereo)
+from .utils import (register_pydub_effect, stereo_to_ms, ms_to_stereo, get_min_max_value)
 
 
 def _mk_butter_filter(freq, type, order):
@@ -41,6 +41,9 @@ def _mk_butter_filter(freq, type, order):
         sos = butter(order, freqs, btype=type, output='sos')
         y = sosfilt(sos, seg.get_array_of_samples())
 
+        # Saturate overshoots instead of wrapping during integer conversion.
+        lo, hi = get_min_max_value(seg.sample_width * 8)
+        y.clip(lo, hi, out=y)
         return seg._spawn(y.astype(seg.array_type))
 
     return filter_fn
