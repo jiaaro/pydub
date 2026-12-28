@@ -473,6 +473,15 @@ class AudioSegmentTests(unittest.TestCase):
         self.assertTrue(short._data == rebuilt1._data)
         self.assertTrue(short._data == rebuilt2._data)
 
+    def test_downmix_averages_before_rounding(self):
+        data = struct.pack("<9h", -32768, -32768, -32768, 1, 1, 1, -9, 3, 6)
+        segment = AudioSegment(data, sample_width=2, frame_rate=8000, channels=3)
+
+        mono = segment.set_channels(1)
+
+        self.assertEqual(list(mono.get_array_of_samples()), [-32768, 1, 0])
+        self.assertEqual(mono.frame_width, 2)
+
     def test_set_channels(self):
         mono = self.seg1.set_channels(1)
         stereo = mono.set_channels(2)
