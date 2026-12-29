@@ -44,6 +44,42 @@ from pydub.generators import (
 data_dir = os.path.join(os.path.dirname(__file__), 'data')
 
 
+class DynamicRangeCompressionTests(unittest.TestCase):
+
+    def test_compress_stereo_pcm(self):
+        # A 1 ms lookback at 1 kHz leaves the first frame at full volume.
+        frame = struct.pack("<hh", 8192, -8192)
+        sound = AudioSegment(data=frame * 4, sample_width=2, channels=2, frame_rate=1000)
+        result = sound.compress_dynamic_range(
+            threshold=ratio_to_db(1.0 / 16), ratio=2.0, attack=1.0)
+        self.assertEqual(result.raw_data[:4], frame)
+        self.assertEqual(result.frame_count(), sound.frame_count())
+        self.assertEqual(result.channels, 2)
+        for i in range(1, 4):
+            left, right = struct.unpack("<hh", result.get_frame(i))
+            self.assertAlmostEqual(left, 4096, delta=1)
+            self.assertAlmostEqual(right, -4096, delta=1)
+
+    @unittest.skipUnless(sys.version_info >= (3, 4), "requires tracemalloc")
+    def test_compress_does_not_buffer_individual_frames(self):
+        import tracemalloc
+
+        if tracemalloc.is_tracing():
+            self.skipTest("tracemalloc is already in use")
+        sound = AudioSegment.silent(duration=1000, frame_rate=8000)
+        tracemalloc.start()
+        try:
+            result = sound.compress_dynamic_range()
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+
+        self.assertEqual(result.raw_data, sound.raw_data)
+        # Allow room for buffer growth and temporary samples. Holding a
+        # Python bytes object per frame until the final join exceeds this.
+        self.assertLess(peak, 16 * len(sound.raw_data))
+
+
 class UtilityTests(unittest.TestCase):
 
     def test_db_float_conversions(self):
