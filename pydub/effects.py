@@ -1,6 +1,7 @@
 import sys
 import math
 import array
+from io import BytesIO
 from .utils import (
     db_to_float,
     ratio_to_db,
@@ -152,7 +153,8 @@ def compress_dynamic_range(seg, threshold=-20.0, ratio=4.0, attack=5.0, release=
         db = ratio_to_db(rms / thresh_rms)
         return max(db, 0)
 
-    output = []
+    # Keep only the PCM buffer, not one Python object per frame until a final join.
+    output = BytesIO()
 
     # amount to reduce the volume of the audio by (in dB)
     attenuation = 0.0
@@ -182,9 +184,9 @@ def compress_dynamic_range(seg, threshold=-20.0, ratio=4.0, attack=5.0, release=
                                 seg.sample_width,
                                 db_to_float(-attenuation))
         
-        output.append(frame)
+        output.write(frame)
     
-    return seg._spawn(data=b''.join(output))
+    return seg._spawn(data=output.getvalue())
 
 
 # Invert the phase of the signal.
