@@ -995,6 +995,12 @@ class AudioSegmentTests(unittest.TestCase):
     def test_zero_length_segment(self):
         self.assertEqual(0, len(self.seg1[0:0]))
 
+    def test_invert_neither_channel(self):
+        mono = Sine(100).to_audio_segment(duration=100)
+        self.assertEqual(mono.invert_phase(channels=(0, 0)), mono)
+        stereo = mono.set_channels(2)
+        self.assertEqual(stereo.invert_phase(channels=(0, 0)), stereo)
+
     def test_invert(self):
         s_mono = Sine(100).to_audio_segment()
         s = s_mono.set_channels(2)

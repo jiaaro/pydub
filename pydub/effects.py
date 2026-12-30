@@ -193,9 +193,12 @@ def compress_dynamic_range(seg, threshold=-20.0, ratio=4.0, attack=5.0, release=
 
 def invert_phase(seg, channels=(1, 1)):
     """
-    channels- specifies which channel (left or right) to reverse the phase of.
-    Note that mono AudioSegments will become stereo.
+    channels specifies which channels (left, right) to invert.
+    (0, 0) leaves the signal unchanged.
     """
+    if channels == (0, 0):
+        return seg
+
     if channels == (1, 1):
         inverted = audioop.mul(seg._data, seg.sample_width, -1.0)  
         return seg._spawn(data=inverted)
