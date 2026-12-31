@@ -25,9 +25,6 @@ def detect_silence(audio_segment, min_silence_len=1000, silence_thresh=-16, seek
     # convert silence threshold to a float value (so we can compare it to rms)
     silence_thresh = db_to_float(silence_thresh) * audio_segment.max_possible_amplitude
 
-    # find silence and add start and end indicies to the to_cut list
-    silence_starts = []
-
     # check successive (1 sec by default) chunk of sound for silence
     # try a chunk at every "seek step" (or every chunk for a seek step == 1)
     last_slice_start = seg_len - min_silence_len
@@ -38,19 +35,17 @@ def detect_silence(audio_segment, min_silence_len=1000, silence_thresh=-16, seek
     if last_slice_start % seek_step:
         slice_starts = itertools.chain(slice_starts, [last_slice_start])
 
-    for i in slice_starts:
-        audio_slice = audio_segment[i:i + min_silence_len]
-        if audio_slice.rms <= silence_thresh:
-            silence_starts.append(i)
-
-    # short circuit when there is no silence
-    if not silence_starts:
+    # Merge windows as they are found. Even one continuous silent range
+    # can have millions of overlapping starts at the default seek step.
+    silence_starts = (
+        i for i in slice_starts
+        if audio_segment[i:i + min_silence_len].rms <= silence_thresh
+    )
+    prev_i = next(silence_starts, None)
+    if prev_i is None:
         return []
 
-    # combine the silence we detected into ranges (start ms - end ms)
     silent_ranges = []
-
-    prev_i = silence_starts.pop(0)
     current_range_start = prev_i
 
     for silence_start_i in silence_starts:
