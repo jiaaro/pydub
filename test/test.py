@@ -1121,6 +1121,18 @@ class SilenceTests(unittest.TestCase):
         lens = [len(split) for split in splits]
         self.assertEqual( lens, [len(self.seg1)] )
 
+    def test_detect_silence_keeps_first_and_final_window(self):
+        quiet = AudioSegment.silent(duration=21, frame_rate=1000)
+        loud = AudioSegment(data=struct.pack("<12h", *([30000] * 12)),
+                            frame_rate=1000, channels=1, sample_width=2)
+        # Starts 0, 4, 8 overlap. The final window at 33 is off the grid.
+        seg = quiet + loud + quiet[:10]
+        self.assertEqual(
+            detect_silence(seg, min_silence_len=10, silence_thresh=-30,
+                           seek_step=4),
+            [[0, 18], [33, 43]],
+        )
+
     def test_detect_completely_silent_segment(self):
         seg = AudioSegment.silent(5000)
         silent_ranges = detect_silence(seg, min_silence_len=1000, silence_thresh=-20)
