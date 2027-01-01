@@ -82,6 +82,7 @@ def classproperty(func):
 AUDIO_FILE_EXT_ALIASES = {
     "m4a": "mp4",
     "wave": "wav",
+    "wma": "asf",
 }
 
 WavSubChunk = namedtuple('WavSubChunk', ['id', 'position', 'size'])

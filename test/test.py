@@ -178,6 +178,19 @@ class FileAccessTests(unittest.TestCase):
         self.assertTrue(seg1._data == seg2._data)
         self.assertTrue(len(seg1) > 0)
 
+    @unittest.skipUnless('wmav2' in get_supported_encoders() and
+                         'wmav2' in get_supported_decoders(), "Unsupported codecs")
+    def test_audio_segment_from_wma(self):
+        tone = Sine(440).to_audio_segment(duration=250)
+        with tone.export(format="asf", codec="wmav2") as source:
+            for load in (AudioSegment.from_file, AudioSegment.from_file_using_temporary_files):
+                source.seek(0)
+                expected = load(source)
+                source.seek(0)
+                actual = load(source, format="wma")
+                self.assertGreater(actual.rms, 0)
+                self.assertEqual(actual.raw_data, expected.raw_data)
+
 
 test1wav = test4wav = test1 = test2 = test3 = testparty = testdcoffset = None
 
